@@ -1,7 +1,13 @@
 import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Copy, KeyRound, Loader2, PlugZap, RotateCcw, Save } from "lucide-react";
-import { cadastrosApi, compactPayApi, machinePayApi } from "../../services/api.js";
+import {
+  cadastrosApi,
+  compactPayApi,
+  machineCoinApi,
+  machinePayApi,
+  selfMachineCobrancaApi,
+} from "../../services/api.js";
 import { cn, formatCurrency } from "../../lib/utils.js";
 import {
   MODELO_ATRASO_PADRAO,
@@ -19,6 +25,8 @@ import { useToast } from "./useToast.jsx";
 const PRODUTOS = [
   { produto: "MACHINEPAY", nome: "Machine Pay", chave: "machinepay", api: machinePayApi },
   { produto: "COMPACTPAY", nome: "CompactPay", chave: "compactpay", api: compactPayApi },
+  { produto: "MACHINECOIN", nome: "MachineCoin", chave: "machinecoin", api: machineCoinApi },
+  { produto: "SELFMACHINE", nome: "SelfMachine", chave: "selfmachine-cobranca", api: selfMachineCobrancaApi },
 ];
 
 const erroApi = (error, fallback = "Erro inesperado.") =>
@@ -210,7 +218,7 @@ export function IntegracoesCobrancaTab() {
   return (
     <div className="space-y-8">
       <p className="text-xs text-slate-600 dark:text-slate-400">
-        Integrações usadas pelo <b>Machine Pay</b> e pelo <b>CompactPay</b>. A conta SumUp e o número de WhatsApp são os mesmos para os dois.
+        Integrações usadas pela cobrança do <b>Machine Pay</b>, <b>CompactPay</b>, <b>MachineCoin</b> e <b>SelfMachine</b>. A conta SumUp e o número de WhatsApp são os mesmos para todos.
       </p>
       <CompactpayConexao toast={toast} />
       <SumupTab contas={contas} toast={toast} />

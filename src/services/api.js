@@ -234,6 +234,8 @@ function criarProdutoApi(prefixo) {
 
 export const machinePayApi = criarProdutoApi("/machinepay");
 export const compactPayApi = criarProdutoApi("/compactpay");
+export const machineCoinApi = criarProdutoApi("/machinecoin");
+export const selfMachineCobrancaApi = criarProdutoApi("/selfmachine-cobranca");
 
 // Contas SumUp do grupo e as maquininhas pareadas na Cloud API de cada uma.
 export const sumupContasApi = {

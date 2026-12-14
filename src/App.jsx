@@ -2,6 +2,13 @@ import { Suspense, lazy } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import { useAuth } from "./context/AuthContext.jsx";
 import { ThemeProvider } from "./context/ThemeContext.jsx";
+import { FileText, Receipt } from "lucide-react";
+import SecaoAbas from "./components/layout/SecaoAbas.jsx";
+
+const ABAS_SELFMACHINE = [
+  { to: "/selfmachine", label: "Contratos", Icon: FileText },
+  { to: "/selfmachine/cobranca", label: "Cobrança", Icon: Receipt },
+];
 
 const AppShell = lazy(() => import("./components/layout/AppShell.jsx"));
 const LoginPage = lazy(() => import("./pages/LoginPage.jsx"));
@@ -20,7 +27,7 @@ const MachinePayPage = lazy(() => import("./pages/MachinePayPage.jsx"));
 
 function RouteFallback() {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-white dark:bg-[#0f1729] text-slate-400 text-sm">
+    <div className="min-h-screen flex items-center justify-center bg-[var(--bg-primary)] text-slate-400 text-sm">
       Carregando...
     </div>
   );
@@ -55,9 +62,13 @@ function AppRoutes() {
           <Route path="relatorios" element={<RelatoriosPage />} />
           <Route path="analytics" element={<AnalyticsPage />} />
           <Route path="bancos" element={<BancosPage />} />
-          <Route path="selfmachine" element={<SelfMachinePage />} />
+          <Route path="selfmachine" element={<SecaoAbas abas={ABAS_SELFMACHINE} />}>
+            <Route index element={<SelfMachinePage />} />
+            <Route path="cobranca" element={<MachinePayPage key="selfmachine" produto="SELFMACHINE" />} />
+          </Route>
           <Route path="machinepay" element={<MachinePayPage key="machinepay" produto="MACHINEPAY" />} />
           <Route path="compactpay" element={<MachinePayPage key="compactpay" produto="COMPACTPAY" />} />
+          <Route path="machinecoin" element={<MachinePayPage key="machinecoin" produto="MACHINECOIN" />} />
           <Route path="configuracoes" element={<ConfiguracoesPage />} />
         </Route>
 

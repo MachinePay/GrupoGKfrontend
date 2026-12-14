@@ -28,7 +28,7 @@ export default function AppShell() {
     >
       <Sidebar open={menuAberto} onClose={() => setMenuAberto(false)} />
       <div
-        className="flex-1 min-w-0 flex flex-col lg:ml-64 min-h-screen"
+        className="flex-1 min-w-0 flex flex-col lg:ml-60 min-h-screen"
         style={{ backgroundColor: "var(--bg-primary)" }}
       >
         <Header
@@ -37,13 +37,16 @@ export default function AppShell() {
           onMenuClick={() => setMenuAberto(true)}
         />
         <main
-          className="flex-1 min-w-0 overflow-x-clip p-3 sm:p-4 lg:p-6"
+          key={location.pathname}
+          className="page-in flex-1 min-w-0 overflow-x-clip p-3 sm:p-5 lg:px-8 lg:py-6"
           style={{
             backgroundColor: "var(--bg-primary)",
             paddingBottom: "max(1rem, env(safe-area-inset-bottom))",
           }}
         >
-          <Outlet context={{ contaFiltro }} />
+          <div className="mx-auto w-full max-w-[1600px]">
+            <Outlet context={{ contaFiltro }} />
+          </div>
         </main>
       </div>
     </div>

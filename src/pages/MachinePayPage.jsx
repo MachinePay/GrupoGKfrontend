@@ -45,7 +45,13 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { cadastrosApi, compactPayApi, machinePayApi as machinePayApiBase } from "../services/api.js";
+import {
+  cadastrosApi,
+  compactPayApi,
+  machineCoinApi,
+  machinePayApi as machinePayApiBase,
+  selfMachineCobrancaApi,
+} from "../services/api.js";
 import {
   montarMensagemCliente,
   montarMensagemCobranca,
@@ -66,6 +72,16 @@ import {
 const PRODUTOS = {
   MACHINEPAY: { produto: "MACHINEPAY", chave: "machinepay", nome: "Machine Pay", origem: "painel Machine Pay", api: machinePayApiBase },
   COMPACTPAY: { produto: "COMPACTPAY", chave: "compactpay", nome: "CompactPay", origem: "CompactPay", api: compactPayApi },
+  MACHINECOIN: { produto: "MACHINECOIN", chave: "machinecoin", nome: "MachineCoin", origem: "painel MachineCoin", api: machineCoinApi },
+  // Cobranca dos sistemas SelfMachine: clientes vem dos contratos SaaS.
+  SELFMACHINE: {
+    produto: "SELFMACHINE",
+    chave: "selfmachine-cobranca",
+    nome: "SelfMachine",
+    titulo: "Cobrança SelfMachine",
+    origem: "contratos SelfMachine",
+    api: selfMachineCobrancaApi,
+  },
 };
 const ProdutoContext = createContext({ ...PRODUTOS.MACHINEPAY, config: {} });
 
@@ -294,7 +310,7 @@ function Campo({ label, hint, children, className }) {
   );
 }
 
-function Kpi({ icon: Icon, label, value, detail, tone = "blue", children }) {
+function Kpi({ icon: Icon, label, value, detail, tone = "blue", col, children }) {
   const tones = {
     blue: "bg-blue-500/10 text-blue-600 dark:text-blue-300",
     green: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-300",
@@ -303,7 +319,7 @@ function Kpi({ icon: Icon, label, value, detail, tone = "blue", children }) {
     slate: "bg-slate-500/10 text-slate-600 dark:text-slate-300",
   };
   return (
-    <div className="glass rounded-2xl p-4 card-shadow">
+    <div data-col={col} className="glass rounded-2xl p-4 card-shadow">
       <div className="flex items-center gap-2.5">
         <span className={cn("p-2 rounded-xl", tones[tone])}>
           <Icon size={16} />
@@ -546,7 +562,9 @@ function ClienteModal({ cliente, clientes = [], onClose, onSaved }) {
   const doCompactpay = Boolean(cliente?.compactpayId);
   // Cliente do CompactPay: valores vem de la, a menos que sejam personalizados aqui.
   const [usarCompactpay, setUsarCompactpay] = useState(doCompactpay && !cliente?.valoresPersonalizados);
-  const mostrarFaixas = produto === "COMPACTPAY" || faixasValidas(cliente).length > 0;
+  // SelfMachine cobra por sistema: so a mensalidade combinada (ou sem mensalidade).
+  const porSistema = produto === "SELFMACHINE";
+  const mostrarFaixas = !porSistema && (produto === "COMPACTPAY" || faixasValidas(cliente).length > 0);
   const [form, setForm] = useState(() =>
     cliente
       ? {
@@ -566,7 +584,7 @@ function ClienteModal({ cliente, clientes = [], onClose, onSaved }) {
   const [modo, setModo] = useState(() => {
     if (cliente?.semMensalidade) return "sem";
     if (cliente?.valorFixo !== null && cliente?.valorFixo !== undefined) return "combinado";
-    return "maquina";
+    return porSistema ? "combinado" : "maquina";
   });
   const valorCombinado = modo === "combinado";
   const set = (campo) => (valor) => setForm((f) => ({ ...f, [campo]: valor }));
@@ -724,13 +742,15 @@ function ClienteModal({ cliente, clientes = [], onClose, onSaved }) {
             </div>
           )}
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-            <p className="text-sm font-semibold text-white">Máquinas e mensalidade</p>
+            <p className="text-sm font-semibold text-white">{porSistema ? "Mensalidade do sistema" : "Máquinas e mensalidade"}</p>
             <div className="flex items-center gap-1 rounded-lg glass p-0.5 overflow-x-auto no-scrollbar whitespace-nowrap max-w-full [&>*]:shrink-0">
-              <Chip active={modo === "maquina"} onClick={() => setModo("maquina")}>
-                Por máquina
-              </Chip>
+              {!porSistema && (
+                <Chip active={modo === "maquina"} onClick={() => setModo("maquina")}>
+                  Por máquina
+                </Chip>
+              )}
               <Chip active={modo === "combinado"} onClick={() => setModo("combinado")}>
-                Valor combinado
+                {porSistema ? "Cobrar mensalidade" : "Valor combinado"}
               </Chip>
               <Chip active={modo === "sem"} onClick={() => setModo("sem")}>
                 Sem mensalidade
@@ -738,7 +758,7 @@ function ClienteModal({ cliente, clientes = [], onClose, onSaved }) {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className={cn("grid grid-cols-2 sm:grid-cols-4 gap-3", porSistema && "hidden")}>
             <Campo label="Máquinas próprias">
               <NumberStepper value={form.maquinasProprias} onChange={set("maquinasProprias")} />
             </Campo>
@@ -764,10 +784,18 @@ function ClienteModal({ cliente, clientes = [], onClose, onSaved }) {
             </p>
           ) : valorCombinado ? (
             <Campo
-              label="Valor mensal combinado"
-              hint="Substitui o cálculo por máquina (ex.: acordos especiais)"
+              label={porSistema ? "Mensalidade do sistema" : "Valor mensal combinado"}
+              hint={
+                porSistema
+                  ? "Vem do contrato em SelfMachine > Contratos; editar aqui passa a valer só na cobrança."
+                  : "Substitui o cálculo por máquina (ex.: acordos especiais)"
+              }
             >
-              <ValorPresets value={form.valorFixo} onChange={set("valorFixo")} />
+              <ValorPresets
+                value={form.valorFixo}
+                onChange={set("valorFixo")}
+                presets={porSistema ? [150, 250, 350, 500, 800, 1200] : undefined}
+              />
             </Campo>
           ) : (
             <div className={cn("grid grid-cols-1 gap-3", parceria > 0 ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
@@ -827,7 +855,7 @@ function ClienteModal({ cliente, clientes = [], onClose, onSaved }) {
 
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg px-4 py-3 bg-blue-500/10 border border-blue-500/20">
             <span className="text-xs text-slate-400">
-              {totalMaquinas} máquina(s) cobradas
+              {porSistema ? "1 sistema" : `${totalMaquinas} máquina(s) cobradas`}
               {parceria > 0 && !parceriaCobrada && ` · ${parceria} parceria sem cobrança`}
               {Number(form.maquinasOff) > 0 && ` · ${form.maquinasOff} off`}
             </span>
@@ -1897,9 +1925,10 @@ function StatusWhatsapp({ cobranca }) {
 // ─── Aba: Cobranças ─────────────────────────────────────────────────────────
 
 function CobrancasTab({ competencia, dados, isLoading, clientes, contas, toast, onImportar }) {
-  const { api: machinePayApi, chave: chaveProduto, config: configProduto } = useProduto();
+  const { api: machinePayApi, chave: chaveProduto, config: configProduto, produto } = useProduto();
   const qc = useQueryClient();
   const [filtro, setFiltro] = useState("TODAS");
+  const porSistema = produto === "SELFMACHINE";
   const [diaVencimento, setDiaVencimento] = useState(null);
   const [busca, setBusca] = useState("");
   const [selecaoBruta, setSelecionadas] = useState(new Set());
@@ -2116,7 +2145,7 @@ function CobrancasTab({ competencia, dados, isLoading, clientes, contas, toast, 
               label="Previsto no mês"
               value={formatCurrency(resumo.previsto)}
               detail={
-                `${resumo.quantidade} cobranças · ${resumo.maquinas} máquinas` +
+                `${resumo.quantidade} cobranças` + (porSistema ? "" : ` · ${resumo.maquinas} máquinas`) +
                 (resumo.valorAnterior > 0 ? ` · inclui ${formatCurrency(resumo.valorAnterior)} de meses anteriores` : "")
               }
             />
@@ -2259,7 +2288,7 @@ function CobrancasTab({ competencia, dados, isLoading, clientes, contas, toast, 
                   </th>
                   <th className="px-3 py-2.5 font-medium">Cliente</th>
                   <th className="px-3 py-2.5 font-medium">Vencimento</th>
-                  <th className="px-3 py-2.5 font-medium text-right">Máquinas</th>
+                  <th data-col="maquinas" className="px-3 py-2.5 font-medium text-right">Máquinas</th>
                   <th className="px-3 py-2.5 font-medium text-right">Valor</th>
                   <th className="px-3 py-2.5 font-medium">Situação</th>
                   <th className="px-3 py-2.5 font-medium text-right">Ações</th>
@@ -2289,7 +2318,7 @@ function CobrancasTab({ competencia, dados, isLoading, clientes, contas, toast, 
                         </button>
                       </td>
                       <td className="px-3 py-2.5 text-slate-400 whitespace-nowrap">{formatDate(c.vencimento)}</td>
-                      <td className="px-3 py-2.5 text-right tabular-nums text-slate-300 whitespace-nowrap">
+                      <td data-col="maquinas" className="px-3 py-2.5 text-right tabular-nums text-slate-300 whitespace-nowrap">
                         {c.maquinasProprias + c.maquinasPlano36 + (c.maquinasParceria || 0)}
                         {c.maquinasPlano36 > 0 && <span className="text-xs text-slate-500"> ({c.maquinasPlano36} p36)</span>}
                         {c.maquinasParceria > 0 && <span className="text-xs text-violet-500"> ({c.maquinasParceria} parc.)</span>}
@@ -2577,7 +2606,7 @@ function formulaMensalidade(c) {
 }
 
 function ClientesTab({ clientes, isLoading, competencia, cobrancaAtiva, toast, onImportar }) {
-  const { api: machinePayApi, chave: chaveProduto, config: configProduto } = useProduto();
+  const { api: machinePayApi, chave: chaveProduto, config: configProduto, produto } = useProduto();
   const qc = useQueryClient();
   const [busca, setBusca] = useState("");
   const [filtro, setFiltro] = useState("ATIVO");
@@ -2726,12 +2755,13 @@ function ClientesTab({ clientes, isLoading, competencia, cobrancaAtiva, toast, o
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3">
+      <div className="kpi-grid grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3">
         <Kpi icon={Users} label="Clientes ativos" value={totais.ativos} detail={`${contagem.SUSPENSO} suspensos · ${contagem.INATIVO} inativos`} />
-        <Kpi icon={CreditCard} label="Máquinas próprias" value={totais.proprias} tone="slate" />
-        <Kpi icon={CreditCard} label="Máquinas plano 36" value={totais.plano36} tone="slate" detail={totais.parceria ? `${totais.parceria} de parceria` : undefined} />
-        <Kpi icon={PowerOff} label="Máquinas off" value={totais.off} tone={totais.off ? "amber" : "slate"} detail="Desligadas no painel" />
+        <Kpi icon={CreditCard} col="maquinas" label="Máquinas próprias" value={totais.proprias} tone="slate" />
+        <Kpi icon={CreditCard} col="maquinas" label="Máquinas plano 36" value={totais.plano36} tone="slate" detail={totais.parceria ? `${totais.parceria} de parceria` : undefined} />
+        <Kpi icon={PowerOff} col="maquinas" label="Máquinas off" value={totais.off} tone={totais.off ? "amber" : "slate"} detail="Desligadas no painel" />
         <Kpi
+          col="maquinas"
           icon={Clock}
           label="Sem venda há 30+ dias"
           value={totais.semVenda30}
@@ -2739,6 +2769,7 @@ function ClientesTab({ clientes, isLoading, competencia, cobrancaAtiva, toast, o
           detail="Ligadas, venderam entre 30 e 60 dias atrás"
         />
         <Kpi
+          col="maquinas"
           icon={AlertTriangle}
           label="Sem venda há 60+ dias"
           value={totais.semVenda60}
@@ -2750,7 +2781,7 @@ function ClientesTab({ clientes, isLoading, competencia, cobrancaAtiva, toast, o
           tone="green"
           label={cobrancaAtiva ? "Receita mensal" : "Receita mensal prevista"}
           value={formatCurrency(totais.mrr)}
-          detail={`${totais.proprias + totais.plano36} máquinas cobradas`}
+          detail={produto === "SELFMACHINE" ? `${totais.ativos} sistemas ativos` : `${totais.proprias + totais.plano36} máquinas cobradas`}
         />
       </div>
 
@@ -2788,7 +2819,7 @@ function ClientesTab({ clientes, isLoading, competencia, cobrancaAtiva, toast, o
               <tr className="text-left text-xs text-slate-500 border-b border-[var(--border-color)]">
                 <SortTh label="Cliente" campo="nome" sort={sort} setSort={setSort} className="pl-4" />
                 <SortTh label="Vencimento" campo="dia" sort={sort} setSort={setSort} />
-                <SortTh label="Máquinas" campo="maquinas" sort={sort} setSort={setSort} />
+                <SortTh label="Máquinas" campo="maquinas" sort={sort} setSort={setSort} className="col-maquinas" />
                 <SortTh label="Mensalidade" campo="valor" sort={sort} setSort={setSort} className="text-right" />
                 {cobrancaAtiva ? (
                   <>
@@ -2831,7 +2862,7 @@ function ClientesTab({ clientes, isLoading, competencia, cobrancaAtiva, toast, o
                     </button>
                   </td>
                   <td className="px-3 py-3 text-slate-400 tabular-nums whitespace-nowrap">Todo dia {c.diaVencimento}</td>
-                  <td className="px-3 py-3">
+                  <td data-col="maquinas" className="px-3 py-3">
                     <div className="inline-flex items-center rounded-lg border border-[var(--input-border)] overflow-hidden">
                       <button
                         disabled={pendente === c.id || c.maquinasProprias === 0}
@@ -3138,6 +3169,9 @@ function InadimplenciaTab({ clientes, toast }) {
 function AtualizarPainelButton({ toast }) {
   const { api: machinePayApi, chave: chaveProduto, nome: nomeProduto, produto } = useProduto();
   const compactpay = produto === "COMPACTPAY";
+  const selfmachine = produto === "SELFMACHINE";
+  // Machine Pay e MachineCoin leem o painel cyberpix (com verificacao de vendas).
+  const painel = !compactpay && !selfmachine;
   const qc = useQueryClient();
   const [disparado, setDisparado] = useState(false);
   const { data: status } = useQuery({
@@ -3163,7 +3197,7 @@ function AtualizarPainelButton({ toast }) {
         atual.emAndamento ||
         !atual.ultima ||
         atual.ultima.em === anterior ||
-        (!compactpay && atual.ultima.ok && !atual.ultima.verificouVendas)
+        (painel && atual.ultima.ok && !atual.ultima.verificouVendas)
       );
 
       qc.setQueryData([chaveProduto, "painel-status"], atual);
@@ -3175,7 +3209,10 @@ function AtualizarPainelButton({ toast }) {
           : compactpay
             ? `CompactPay atualizado: ${u.clientes} clientes · ${u.criados} novos · ${u.maquinas} máquinas` +
               (u.inativados ? ` · ${u.inativados} inativados` : "")
-            : `Painel atualizado: ${u.clientesMachinePay} clientes · ${u.maquinas.off} off · ${u.maquinas.onInativas - u.maquinas.onInativas60} sem venda 30d+ · ${u.maquinas.onInativas60} sem venda 60d+`,
+            : selfmachine
+              ? `Contratos sincronizados: ${u.clientes} sistemas · ${u.criados} novos` +
+                (u.inativados ? ` · ${u.inativados} inativados` : "")
+              : `${nomeProduto} atualizado: ${u.clientesMachinePay} clientes · ${u.maquinas.off} off · ${u.maquinas.onInativas - u.maquinas.onInativas60} sem venda 30d+ · ${u.maquinas.onInativas60} sem venda 60d+`,
         { error: !u.ok },
       );
     } catch (e) {
@@ -3186,7 +3223,7 @@ function AtualizarPainelButton({ toast }) {
   }
 
   const ultima = status.ultimaVerificacaoVendas || status.ultima?.em;
-  const automatica = compactpay
+  const automatica = !painel
     ? status.intervaloMinutos
       ? `Automática a cada ${status.intervaloMinutos} min.`
       : "Sincronização automática desligada."
@@ -3604,7 +3641,7 @@ function WhatsappForm({ config, toast }) {
 }
 
 function ProdutoPage() {
-  const { api: machinePayApi, chave: chaveProduto, nome: nomeProduto } = useProduto();
+  const { api: machinePayApi, chave: chaveProduto, nome: nomeProduto, titulo, produto } = useProduto();
   const qc = useQueryClient();
   const toast = useToast();
   const [abaEscolhida, setAba] = useState("cobrancas");
@@ -3663,13 +3700,15 @@ function ProdutoPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className={cn("space-y-6", produto === "SELFMACHINE" && "produto-sem-maquinas")}>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-xl font-bold text-white">{nomeProduto}</h1>
+          <h1 className="text-xl font-bold text-white">{titulo || nomeProduto}</h1>
           <p className="text-sm text-slate-500 mt-0.5">
             {cobrancaAtiva
-              ? "Clientes, máquinas e mensalidades, com controle de pagamento"
+              ? produto === "SELFMACHINE"
+                ? "Mensalidades dos sistemas, com controle de pagamento, Pix e WhatsApp"
+                : "Clientes, máquinas e mensalidades, com controle de pagamento"
               : "Cadastro de clientes, máquinas e valores de mensalidade"}
           </p>
         </div>
