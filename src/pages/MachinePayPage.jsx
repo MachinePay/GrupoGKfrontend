@@ -3215,7 +3215,11 @@ function AtualizarPainelButton({ toast }) {
             : selfmachine
               ? `Contratos sincronizados: ${u.clientes} sistemas · ${u.criados} novos` +
                 (u.inativados ? ` · ${u.inativados} inativados` : "")
-              : `${nomeProduto} atualizado: ${u.clientesMachinePay} clientes · ${u.maquinas.off} off · ${u.maquinas.onInativas - u.maquinas.onInativas60} sem venda 30d+ · ${u.maquinas.onInativas60} sem venda 60d+`,
+              : `${nomeProduto} atualizado: ${u.clientesMachinePay} clientes · ${u.maquinas.off} off · ${u.maquinas.onInativas - u.maquinas.onInativas60} sem venda 30d+ · ${u.maquinas.onInativas60} sem venda 60d+` +
+                (u.leitura
+                  ? ` · painel: ${u.leitura.telaClientes} na tela de clientes, ${u.leitura.maquinasConta} máquinas na conta` +
+                    (u.leitura.semDono ? ` (${u.leitura.semDono} sem dono)` : "")
+                  : ""),
         { error: !u.ok },
       );
     } catch (e) {
