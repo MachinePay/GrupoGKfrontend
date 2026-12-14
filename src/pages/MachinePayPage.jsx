@@ -491,6 +491,9 @@ const CLIENTE_VAZIO = {
   agrupadoComId: "",
 };
 
+// Mensalidade por maquina sugerida para cliente novo, por produto.
+const MENSALIDADE_PADRAO = { MACHINECOIN: 15 };
+
 function NumberStepper({ value, onChange, min = 0 }) {
   const n = Number(value) || 0;
   return (
@@ -574,7 +577,7 @@ function ClienteModal({ cliente, clientes = [], onClose, onSaved }) {
           ),
           faixas: faixasValidas(cliente).map((f) => ({ ...f })),
         }
-      : CLIENTE_VAZIO,
+      : { ...CLIENTE_VAZIO, valorMensalidade: MENSALIDADE_PADRAO[produto] ?? CLIENTE_VAZIO.valorMensalidade },
   );
   const setFaixa = (i, campo, valor) =>
     setForm((f) => ({ ...f, faixas: f.faixas.map((x, j) => (j === i ? { ...x, [campo]: valor } : x)) }));
